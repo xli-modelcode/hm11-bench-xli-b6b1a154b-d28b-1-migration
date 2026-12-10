@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -638,6 +639,45 @@ HMT_TEST(find_all_services_uuid_drain_failure_propagates_after_clean_stream) {
   f.script->drainStatus = UartStatus::Err_Error;
   UartStatus st = UartStatus::Ok;
   f.driver.findAllServicesUUID([](std::string_view) {}, 1000, st);
+  HMT_CHECK(st == UartStatus::Err_Error);
+}
+
+HMT_TEST(scan_callback_exception_sets_err_error_and_stops_stream) {
+  StreamFixture f(StreamScript::whole(std::string("OK+DISCS") + "OK+DISC:" + mac('A') +
+                                      "OK+NAME:Dev\r\n" + "OK+RSSI:-42\r\n" + "OK+DISCE"));
+  UartStatus st = UartStatus::Ok;
+  f.driver.scan([](char, const MACAddress&, std::string_view, std::string_view) {
+    throw std::runtime_error("boom");
+  }, 1000, st);
+  HMT_CHECK(st == UartStatus::Err_Error);
+}
+
+HMT_TEST(scan_ibeacon_callback_exception_sets_err_error_and_stops_stream) {
+  std::string payload = "OK+DISCS";
+  payload += "OK+DISC";
+  payload += std::string(8, 'F');
+  payload += std::string(32, 'U');
+  payload += std::string(10, '1');
+  payload += std::string(12, 'B');
+  payload += std::string(4, '9');
+  payload += "OK+DISCE";
+  StreamFixture f(StreamScript::whole(payload));
+  UartStatus st = UartStatus::Ok;
+  f.driver.scanIBeacon([](std::string_view) { throw std::runtime_error("boom"); }, 1000, st);
+  HMT_CHECK(st == UartStatus::Err_Error);
+}
+
+HMT_TEST(find_all_services_uuid_callback_exception_sets_err_error_and_stops_stream) {
+  const std::string header(56, '*');
+  std::string payload = header + "\r\n";
+  char rec[15];
+  std::snprintf(rec, sizeof rec, "%014d", 7);
+  payload += std::string(rec, 14) + "\r\n";
+  payload += header;
+  StreamFixture f(StreamScript::whole(payload));
+  UartStatus st = UartStatus::Ok;
+  f.driver.findAllServicesUUID([](std::string_view) { throw std::runtime_error("boom"); },
+                               1000, st);
   HMT_CHECK(st == UartStatus::Err_Error);
 }
 

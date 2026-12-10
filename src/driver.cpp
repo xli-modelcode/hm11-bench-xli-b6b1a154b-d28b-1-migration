@@ -1129,7 +1129,11 @@ void Hm11Driver::streamLoop(const std::function<bool(std::size_t zero, std::size
 
 void Hm11Driver::drainStream(std::uint32_t timeoutMs, UartStatus& status) {
   UartStatus drain = UartStatus::Ok;
-  receiveInto(buffer_.data(), buffer_.size(), timeoutMs, /*asStream=*/false, drain);
+  try {
+    receiveInto(buffer_.data(), buffer_.size(), timeoutMs, /*asStream=*/false, drain);
+  } catch (...) {
+    drain = UartStatus::Err_Error;
+  }
   if (status == UartStatus::Ok) status = drain;
 }
 
@@ -1247,8 +1251,13 @@ void Hm11Driver::scan(const DiscoveredCallback& callback, std::uint32_t timeoutM
     return true;
   };
 
-  streamLoop(step, pos, streamClosed, timeoutMs, status);
-  if (status == UartStatus::Ok) fireCallback();
+  try {
+    streamLoop(step, pos, streamClosed, timeoutMs, status);
+    if (status == UartStatus::Ok) fireCallback();
+  } catch (...) {
+    streamClosed = false;  // force the stop-stream drain below
+    status = UartStatus::Err_Error;
+  }
 
   if (!streamClosed) drainStream(timeoutMs, status);
 }
@@ -1306,7 +1315,12 @@ void Hm11Driver::scanIBeacon(const DiscoveredIBeaconCallback& callback,
     return true;
   };
 
-  streamLoop(step, pos, streamClosed, timeoutMs, status);
+  try {
+    streamLoop(step, pos, streamClosed, timeoutMs, status);
+  } catch (...) {
+    streamClosed = false;
+    status = UartStatus::Err_Error;
+  }
 
   if (!streamClosed) drainStream(timeoutMs, status);
 }
@@ -1357,7 +1371,12 @@ void Hm11Driver::streamUuidRecords(const std::function<void(std::string_view)>& 
     return true;
   };
 
-  streamLoop(step, pos, streamClosed, timeoutMs, status);
+  try {
+    streamLoop(step, pos, streamClosed, timeoutMs, status);
+  } catch (...) {
+    streamClosed = false;
+    status = UartStatus::Err_Error;
+  }
 
   if (!streamClosed) drainStream(timeoutMs, status);
 }
