@@ -1264,4 +1264,69 @@ HMT_TEST(read_characteristic_notify_sends_readdata_and_decodes) {
   HMT_CHECK(f.port.transmittedString() == "AT+READDATA00AB");
 }
 
+
+HMT_TEST(query_battery_information_rejects_non_numeric_payload) {
+  Fixture f;
+  std::string reply = "OK+Get:AB";
+  reply.push_back('\0');
+  f.port.queueResponse(reply);
+  unsigned pct = 0;
+  UartStatus st{};
+  f.driver.queryBatteryInformation(pct, st);
+  HMT_CHECK(st == UartStatus::Err_Error);
+}
+
+HMT_TEST(get_uart_baud_rate_rejects_invalid_wire_byte) {
+  Fixture f;
+  f.port.queueResponse("OK+Get:Z");
+  UARTBaudRate rate{};
+  UartStatus st{};
+  f.driver.getUartBaudRate(rate, st);
+  HMT_CHECK(st == UartStatus::Err_Error);
+}
+
+HMT_TEST(get_sensor_temperature_and_humidity_rejects_non_numeric) {
+  Fixture f;
+  f.port.queueResponse("OK+Get:ZZZZZZ");
+  unsigned t = 0, h = 0;
+  UartStatus st{};
+  f.driver.getSensorTemperatureAndHumidity(t, h, st);
+  HMT_CHECK(st == UartStatus::Err_Error);
+}
+
+HMT_TEST(pio_output_status_rejects_unexpected_byte) {
+  Fixture f;
+  f.port.queueResponse("OK+Get:X");
+  PIOOutput out = PIOOutput::Low;
+  UartStatus st{};
+  f.driver.getPIOOutputStatus(1, out, st);
+  HMT_CHECK(st == UartStatus::Err_Error);
+}
+
+HMT_TEST(pio_output_status_other_pin_rejects_unexpected_byte) {
+  Fixture f;
+  f.port.queueResponse("OK+PIO2:X");
+  PIOOutput out = PIOOutput::Low;
+  UartStatus st{};
+  f.driver.getPIOOutputStatus(2, out, st);
+  HMT_CHECK(st == UartStatus::Err_Error);
+}
+
+HMT_TEST(get_bond_mode_rejects_invalid_wire_byte) {
+  Fixture f;
+  f.port.queueResponse("OK+Get:Z");
+  BondMode mode{};
+  UartStatus st{};
+  f.driver.getBondMode(mode, st);
+  HMT_CHECK(st == UartStatus::Err_Error);
+}
+
+HMT_TEST(receive_into_without_handler_reports_error) {
+  FakeUartPort port;
+  Hm11Driver driver(port, ReceiveHandler{});
+  UartStatus st{};
+  driver.test(st);
+  HMT_CHECK(st == UartStatus::Err_Error);
+}
+
 HMT_MAIN()
