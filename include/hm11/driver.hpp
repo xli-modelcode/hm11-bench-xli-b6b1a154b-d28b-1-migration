@@ -1,6 +1,6 @@
 // HM-11/CC2541 BLE UART driver — driver class (AT command layer).
 // Translation of the Ada HM11 package. Streaming operations (Scan, Find_*,
-// UUID streaming) are intentionally not included yet (stage 3).
+// UUID streaming) are included.
 //
 // Conventions mirror the Ada original:
 //  - status is an out-parameter; on entry the callee overwrites it.
