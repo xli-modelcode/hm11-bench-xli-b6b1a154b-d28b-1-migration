@@ -649,9 +649,7 @@ std::string Hm11Driver::getModuleName(UartStatus& status) {
   if (status != UartStatus::Ok) return "";
   const std::size_t off = expect.size();
   const std::size_t zero = buffer_.find_zero(off);
-  const std::size_t end = (zero == ResponseBuffer::kCapacity) ? off + 12
-                          : (zero < off) ? off
-                                         : zero;
+  const std::size_t end = std::min(zero, off + 12);
   return bufferString(off, end - off);
 }
 
