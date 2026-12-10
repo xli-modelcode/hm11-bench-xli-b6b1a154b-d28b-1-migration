@@ -270,7 +270,8 @@ class Hm11Driver {
  private:
   // Shared driver for the streaming parsers. `step` returns false to stop.
   void streamLoop(const std::function<bool(std::size_t zero, std::size_t length)>& step,
-                  std::size_t& pos, bool& streamClosed);
+                  std::size_t& pos, bool& streamClosed, std::uint32_t timeoutMs,
+                  UartStatus& status);
   // Drain the stream with a blocking (non-stream) receive, mirroring the Ada
   // "Stop stream" receive after the main loop.
   void drainStream(std::uint32_t timeoutMs, UartStatus& status);

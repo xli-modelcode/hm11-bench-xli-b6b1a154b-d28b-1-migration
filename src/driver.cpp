@@ -1,7 +1,9 @@
 #include "hm11/driver.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
+#include <thread>
 
 namespace hm11 {
 
@@ -1100,7 +1102,12 @@ std::size_t lastIndexOf(std::size_t zero) {
 }  // namespace
 
 void Hm11Driver::streamLoop(const std::function<bool(std::size_t zero, std::size_t length)>& step,
-                            std::size_t& pos, bool& streamClosed) {
+                            std::size_t& pos, bool& streamClosed,
+                            std::uint32_t timeoutMs, UartStatus& status) {
+  using clock = std::chrono::steady_clock;
+  const auto idleBudget = std::chrono::milliseconds(timeoutMs);
+  auto lastProgress = clock::now();
+  std::size_t lastZero = static_cast<std::size_t>(-1);
   for (;;) {
     std::size_t zero = 0;
     bool closed = false;
@@ -1108,7 +1115,17 @@ void Hm11Driver::streamLoop(const std::function<bool(std::size_t zero, std::size
     streamClosed = closed;
     if (closed) return;
     zero %= kRingCapacity;
+    const std::size_t posBefore = pos;
     if (!step(zero, buffer_.calc_length(pos, zero))) return;
+    if (zero != lastZero || pos != posBefore) {
+      lastZero = zero;
+      lastProgress = clock::now();
+    } else if (clock::now() - lastProgress >= idleBudget) {
+      status = UartStatus::Err_Timeout;
+      streamClosed = false;
+      return;
+    }
+    std::this_thread::yield();
   }
 }
 
@@ -1232,8 +1249,8 @@ void Hm11Driver::scan(const DiscoveredCallback& callback, std::uint32_t timeoutM
     return true;
   };
 
-  streamLoop(step, pos, streamClosed);
-  fireCallback();
+  streamLoop(step, pos, streamClosed, timeoutMs, status);
+  if (status == UartStatus::Ok) fireCallback();
 
   if (!streamClosed) drainStream(timeoutMs, status);
 }
@@ -1291,7 +1308,7 @@ void Hm11Driver::scanIBeacon(const DiscoveredIBeaconCallback& callback,
     return true;
   };
 
-  streamLoop(step, pos, streamClosed);
+  streamLoop(step, pos, streamClosed, timeoutMs, status);
 
   if (!streamClosed) drainStream(timeoutMs, status);
 }
@@ -1342,7 +1359,7 @@ void Hm11Driver::streamUuidRecords(const std::function<void(std::string_view)>& 
     return true;
   };
 
-  streamLoop(step, pos, streamClosed);
+  streamLoop(step, pos, streamClosed, timeoutMs, status);
 
   if (!streamClosed) drainStream(timeoutMs, status);
 }

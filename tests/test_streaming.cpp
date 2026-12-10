@@ -119,6 +119,21 @@ HMT_TEST(scan_reports_mac_even_without_name_and_rssi) {
   HMT_CHECK(std::string(gotMac.begin(), gotMac.end()) == mac('C'));
 }
 
+HMT_TEST(scan_times_out_when_stream_never_reports_progress) {
+  // Explicit-step script that never closes and never advances: the driver must
+  // give up with Err_Timeout within the caller's timeoutMs budget rather than
+  // spin forever.
+  StreamScript s;
+  s.steps = {{0, false}};  // last step repeats forever
+  StreamFixture f(std::move(s));
+  UartStatus st = UartStatus::Ok;
+  int called = 0;
+  f.driver.scan([&](char, const MACAddress&, std::string_view, std::string_view) { ++called; },
+                /*timeoutMs=*/20, st);
+  HMT_CHECK(st == UartStatus::Err_Timeout);
+  HMT_CHECK_EQ(called, 0);
+}
+
 HMT_TEST(scan_missing_last_read_position_handler_fails) {
   FakeUartPort port;
   Hm11Driver driver(port);  // no LastReadPositionHandler injected
