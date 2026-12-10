@@ -71,6 +71,9 @@ enum class MACAddressType : std::uint8_t {
   Random_MAC
 };
 
+// Ada Write_Method (hm11.ads:107). No Ada operation references it and it has no wire
+// encoding; it is retained solely as an Ada-legacy declaration. Characteristic-level
+// write mode is SendDataMethod / SendDataCharacteristic instead.
 enum class WriteMethod : std::uint8_t { Write = 0, Write_Without_Response = 1 };
 
 enum class UARTBaudRate : std::uint8_t {

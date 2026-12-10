@@ -209,6 +209,21 @@ HMT_TEST(find_all_services_uuid_parses_records) {
   }
 }
 
+HMT_TEST(read_characteristic_uuid_parses_records_without_transmit) {
+  const std::string header(56, '*');
+  const std::string rec = std::string(4, 'A') + std::string(14, 'B') + std::string(4, 'C') + "00";
+  const std::string payload = header + "\r\n" + rec + "\r\n" + header;
+  StreamFixture f(StreamScript::whole(payload));
+  std::vector<std::string> records;
+  UartStatus st = UartStatus::Ok;
+  f.driver.readCharacteristicUUID([&](std::string_view c) { records.emplace_back(c); },
+                                  1000, st);
+  HMT_CHECK(st == UartStatus::Ok);
+  HMT_CHECK(f.port.transmittedString().empty());
+  HMT_CHECK_EQ(records.size(), 1u);
+  if (!records.empty()) HMT_CHECK(records[0] == rec);
+}
+
 HMT_TEST(find_all_services_uuid_sends_command_and_reads) {
   StreamFixture f(StreamScript::whole(std::string(56, '*') + std::string(56, '*')));
   UartStatus st = UartStatus::Ok;
