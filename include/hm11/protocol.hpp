@@ -11,11 +11,6 @@
 
 namespace hm11 {
 
-template <std::size_t N>
-constexpr char wireChar(const std::array<char, N>& table, std::size_t index) {
-  return index < N ? table[index] : '\0';
-}
-
 template <typename E, std::size_t N>
 constexpr char wireEncode(const std::array<char, N>& table, E value) {
   const std::size_t index = static_cast<std::size_t>(value);

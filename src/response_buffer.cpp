@@ -1,8 +1,5 @@
 #include "hm11/response_buffer.hpp"
 
-#include <algorithm>
-#include <stdexcept>
-
 namespace hm11 {
 
 ResponseBuffer::ResponseBuffer() { data_.fill(0); }

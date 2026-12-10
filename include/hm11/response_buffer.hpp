@@ -8,7 +8,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
-#include <span>
 #include <string>
 
 #include "hm11/types.hpp"
@@ -26,9 +25,6 @@ class ResponseBuffer {
   std::uint8_t& at(std::size_t index) { return data_[index]; }
   std::uint8_t* data() { return data_.data(); }
   const std::uint8_t* data() const { return data_.data(); }
-
-  // Direct access to the backing store as bytes (used for span-based receive).
-  std::span<std::uint8_t> bytes() { return std::span<std::uint8_t>(data_); }
 
   // Ada Start_With: true if `value` appears at [from, to] (inclusive),
   // with wrap-around when from > to.

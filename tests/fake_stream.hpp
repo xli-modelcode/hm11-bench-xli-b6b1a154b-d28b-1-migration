@@ -19,7 +19,6 @@
 #define HM11_TEST_FAKE_STREAM_HPP
 
 #include <cstdint>
-#include <cstring>
 #include <memory>
 #include <string>
 #include <vector>

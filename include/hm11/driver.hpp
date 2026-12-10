@@ -28,7 +28,6 @@ bool parseUnsigned(const std::uint8_t* data, std::size_t len, unsigned long& out
 
 class Hm11Driver {
  public:
-  static constexpr std::size_t kResponseLength = ResponseBuffer::kCapacity;
   static constexpr std::uint32_t kDefaultTimeoutMs = 1000;
 
   Hm11Driver(IUartPort& port, ReceiveHandler receive = defaultReceiveHandler,
@@ -37,7 +36,6 @@ class Hm11Driver {
   Hm11Driver(const Hm11Driver&) = delete;
   Hm11Driver& operator=(const Hm11Driver&) = delete;
 
-  IUartPort& port() { return port_; }
   ResponseBuffer& buffer() { return buffer_; }
 
   // --- Low-level plumbing ---------------------------------------------------

@@ -6,7 +6,6 @@
 #include <array>
 #include <cstdint>
 #include <functional>
-#include <string>
 #include <string_view>
 
 namespace hm11 {
@@ -22,9 +21,6 @@ enum class UartDataSize : std::uint8_t { Data_Size_8b, Data_Size_9b };
 // std::array of the corresponding character type; implicit conversion to
 // std::string_view is provided for convenience.
 
-using HexCharacter = char;    // '0'..'F'
-using DigitCharacter = char;  // '0'..'9'
-
 template <std::size_t N>
 using BoundedString = std::array<char, N>;
 
@@ -38,7 +34,6 @@ using iBeaconUUID = BoundedString<32>;
 using VersionType = BoundedString<4>;
 using MeasuredPower = BoundedString<2>;
 using WorkInterval = BoundedString<2>;
-using ModuleNameString = BoundedString<12>;  // not fixed; see Hm11Driver
 using PIONumbers = BoundedString<3>;         // "000".."3FF"
 using PINType = BoundedString<6>;
 using ConnectTimeout = BoundedString<6>;
@@ -70,11 +65,6 @@ enum class MACAddressType : std::uint8_t {
   Static_Random_MAC,
   Random_MAC
 };
-
-// Ada Write_Method (hm11.ads:107). No Ada operation references it and it has no wire
-// encoding; it is retained solely as an Ada-legacy declaration. Characteristic-level
-// write mode is SendDataMethod / SendDataCharacteristic instead.
-enum class WriteMethod : std::uint8_t { Write = 0, Write_Without_Response = 1 };
 
 enum class UARTBaudRate : std::uint8_t {
   BR_9600 = 0, BR_19200, BR_38400, BR_57600, BR_115200,
@@ -129,7 +119,6 @@ enum class PIOOutput : std::uint8_t { Low = 0, High = 1 };
 enum class ModulePower : std::uint8_t { Dbm_Minus_23 = 0, Dbm_Minus_6, Dbm_0, Dbm_6 };
 
 using PIOCollectionRate = std::uint8_t;  // 0..99, seconds
-using DiscoveryTime = std::uint8_t;      // 1..9
 
 enum class StopBit : std::uint8_t { One_Stop_Bit = 0, Two_Stop_Bit = 1 };
 
@@ -139,8 +128,6 @@ enum class ShowDeviceInformation : std::uint8_t {
   Dont_Show = 0, Show_Name, Show_RSSI, Show_RSSI_And_Name
 };
 
-using TemperatureType = std::uint8_t;  // 0..120
-using HumidityType = std::uint8_t;     // 0..100
 
 enum class BondMode : std::uint8_t {
   Not_Need_PIN = 0, Auth_Not_Need_PIN, Auth_With_PIN, Auth_And_Bonded
@@ -148,13 +135,10 @@ enum class BondMode : std::uint8_t {
 
 enum class UARTSleepType : std::uint8_t { Can_Wake_Up_Through_UART = 0, Shutdown_UART = 1 };
 
-using UARTTimeout = std::uint32_t;  // milliseconds
-
 constexpr std::size_t MaxNameLength = 248;
 constexpr std::size_t MaxRssiLength = 4;
 constexpr std::size_t DiscoveredLength =
     8 + 8 + MACAddress{}.size() + 8 + MaxNameLength + 2 + 8 + MaxRssiLength + 2;
-constexpr std::size_t DiscoveredIBeaconLength = 8 + 8 + 32 + 10 + 12 + 4;
 constexpr std::size_t MaxMessageLength = DiscoveredLength;
 
 // Protocol string constants (exact bytes from the Ada source).
@@ -173,24 +157,6 @@ inline constexpr char OkDataEr[] = "OK+DATA-ER";
 
 inline constexpr char WhenConnectedMessage[] = "OK+CONN";
 inline constexpr char WhenDisconnectedMessage[] = "OK+LOST";
-
-// Fixed-size-array helpers.
-template <std::size_t N>
-constexpr bool boundedEquals(const BoundedString<N>& a, std::string_view b) {
-  return b.size() == N && std::equal(a.begin(), a.end(), b.begin());
-}
-
-template <std::size_t N>
-constexpr std::string_view boundedView(const BoundedString<N>& v) {
-  return std::string_view(v.data(), N);
-}
-
-template <std::size_t N>
-constexpr BoundedString<N> boundedFrom(std::string_view s) {
-  BoundedString<N> out{};
-  for (std::size_t i = 0; i < N && i < s.size(); ++i) out[i] = s[i];
-  return out;
-}
 
 // --- Streaming callback types -------------------------------------------------
 // Signatures mirror the Ada Discovered_Callback / Discovered_iBeacon_Callback /
