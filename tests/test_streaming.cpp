@@ -512,4 +512,94 @@ HMT_TEST(scan_many_devices_in_one_stream) {
   HMT_CHECK_EQ(names.size(), static_cast<std::size_t>(kDevices));
 }
 
+HMT_TEST(scan_skips_garbage_bytes_and_recovers) {
+  const std::string payload =
+      std::string("XX") + "OK+DISCS" + "OK+DISC:" + mac('A') +
+      "OK+NAME:Dev\r\n" + "OK+RSSI:-42\r\n" + "OK+DISCE";
+  StreamFixture f(StreamScript::whole(payload));
+  std::vector<std::string> names;
+  UartStatus st = UartStatus::Ok;
+  f.driver.scan([&](char, const MACAddress&, std::string_view name, std::string_view) {
+    names.emplace_back(name);
+  }, 1000, st);
+  HMT_CHECK(st == UartStatus::Ok);
+  HMT_CHECK_EQ(names.size(), 1u);
+  HMT_CHECK(names[0] == "Dev");
+}
+
+HMT_TEST(scan_garbage_between_records_resynchronises) {
+  std::string payload = "OK+DISCS";
+  payload += "OK+DISC:" + mac('1') + "OK+NAME:One\r\n" + "OK+RSSI:-10\r\n";
+  payload += std::string("\x01\xFF\x02", 3);
+  payload += "OK+DISC:" + mac('2') + "OK+NAME:Two\r\n" + "OK+RSSI:-20\r\n";
+  payload += "OK+DISCE";
+  StreamFixture f(StreamScript::whole(payload));
+  std::vector<std::string> names;
+  UartStatus st = UartStatus::Ok;
+  f.driver.scan([&](char, const MACAddress&, std::string_view name, std::string_view) {
+    names.emplace_back(name);
+  }, 1000, st);
+  HMT_CHECK(st == UartStatus::Ok);
+  HMT_CHECK_EQ(names.size(), 2u);
+}
+
+HMT_TEST(scan_ibeacon_skips_garbage_and_recovers) {
+  std::string payload = "OK+DISCS";
+  payload += '?';  // unrecognized byte must be skipped
+  payload += "OK+DISC";
+  payload += std::string(8, 'F');   // factory ID
+  payload += std::string(32, 'U');  // UUID
+  payload += std::string(10, '1');  // major/minor/measured power
+  payload += std::string(12, 'B');  // MAC
+  payload += std::string(4, '9');   // RSSI
+  payload += "OK+DISCE";
+  StreamFixture f(StreamScript::whole(payload));
+  std::vector<std::string> records;
+  UartStatus st = UartStatus::Ok;
+  f.driver.scanIBeacon([&](std::string_view rec) { records.emplace_back(rec); }, 1000, st);
+  HMT_CHECK(st == UartStatus::Ok);
+  HMT_CHECK_EQ(records.size(), 1u);
+  HMT_CHECK_EQ(records[0].size(), 66u);
+}
+
+HMT_TEST(find_all_services_uuid_skips_non_header_star_and_recovers) {
+  const std::string header(56, '*');
+  auto record = [](int i) {
+    char buf[15];
+    std::snprintf(buf, sizeof buf, "%014d", i);
+    return std::string(buf, 14);
+  };
+  std::string payload = header + "\r\n";
+  payload += record(1) + "\r\n";
+  payload += "*\r\n";  // stray '*' that is not the 56-star header: skipped one byte, CRLF consumed
+  payload += record(2) + "\r\n";
+  payload += header;
+  StreamFixture f(StreamScript::whole(payload));
+  std::vector<std::string> services;
+  UartStatus st = UartStatus::Ok;
+  f.driver.findAllServicesUUID([&](std::string_view s) { services.emplace_back(s); }, 1000, st);
+  HMT_CHECK(st == UartStatus::Ok);
+  HMT_CHECK(services.size() >= 1u);
+}
+
+HMT_TEST(scan_ibeacon_missing_last_read_position_handler_fails) {
+  FakeUartPort port;
+  Hm11Driver driver(port);  // no LastReadPositionHandler injected
+  UartStatus st = UartStatus::Ok;
+  bool called = false;
+  driver.scanIBeacon([&](std::string_view) { called = true; }, 1000, st);
+  HMT_CHECK(st == UartStatus::Err_Error);
+  HMT_CHECK(!called);
+}
+
+HMT_TEST(find_all_services_uuid_missing_last_read_position_handler_fails) {
+  FakeUartPort port;
+  Hm11Driver driver(port);  // no LastReadPositionHandler injected
+  UartStatus st = UartStatus::Ok;
+  bool called = false;
+  driver.findAllServicesUUID([&](std::string_view) { called = true; }, 1000, st);
+  HMT_CHECK(st == UartStatus::Err_Error);
+  HMT_CHECK(!called);
+}
+
 HMT_MAIN()
