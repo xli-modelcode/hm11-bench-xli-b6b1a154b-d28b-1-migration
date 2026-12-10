@@ -463,4 +463,50 @@ HMT_TEST(send_data_to_characteristic_appends_payload) {
   HMT_CHECK(f.port.transmittedString() == expected);
 }
 
+
+HMT_TEST(ibeacon_deploy_mode_sends_delo_plus_pos_plus_one) {
+  for (int value = 0; value <= 1; ++value) {
+    Fixture f;
+    const char expected[] = {static_cast<char>('1' + value), '\0'};
+    f.port.queueResponse(std::string("OK+DELO") + expected);
+    UartStatus st{};
+    f.driver.setIBeaconDeployMode(static_cast<iBeaconDeployMode>(value), st);
+    HMT_CHECK(st == UartStatus::Ok);
+    HMT_CHECK(f.port.transmittedString() == std::string("AT+DELO") + expected);
+  }
+}
+
+HMT_TEST(reset_restart_start_clear_erase_bytes) {
+  struct Case { void (Hm11Driver::*fn)(UartStatus&); const char* cmd; const char* resp; };
+  const Case cases[] = {
+    {&Hm11Driver::reset, "AT+RENEW", "OK+RENEW"},
+    {&Hm11Driver::restart, "AT+RESET", "OK+RESET"},
+    {&Hm11Driver::startWorking, "AT+START", "OK+START"},
+    {&Hm11Driver::clearLastConnectedAddress, "AT+CLEAR", "OK+CLEAR"},
+    {&Hm11Driver::removeBondInformation, "AT+ERASE", "OK+ERASE"},
+  };
+  for (const auto& c : cases) {
+    Fixture f;
+    f.port.queueResponse(c.resp);
+    UartStatus st{};
+    (f.driver.*c.fn)(st);
+    HMT_CHECK(st == UartStatus::Ok);
+    HMT_CHECK(f.port.transmittedString() == c.cmd);
+  }
+}
+
+HMT_TEST(disconnect_expects_ok_lost) {
+  Fixture f;
+  f.port.queueResponse("OK+LOST");
+  UartStatus st{};
+  f.driver.disconnect(st);
+  HMT_CHECK(st == UartStatus::Ok);
+  HMT_CHECK(f.port.transmittedString() == "AT");
+}
+
+HMT_TEST(when_connected_and_disconnected_message_constants) {
+  HMT_CHECK(std::string(WhenConnectedMessage) == "OK+CONN");
+  HMT_CHECK(std::string(WhenDisconnectedMessage) == "OK+LOST");
+}
+
 HMT_MAIN()

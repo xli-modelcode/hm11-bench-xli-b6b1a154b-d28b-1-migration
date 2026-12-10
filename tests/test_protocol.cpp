@@ -178,4 +178,39 @@ HMT_TEST(parse_unsigned_basic) {
   HMT_CHECK(!parseUnsigned(digits, 0, v));
 }
 
+
+HMT_TEST(pio_output_wire_codes) {
+  HMT_CHECK_EQ(toWire(PIOOutput::Low), '0');
+  HMT_CHECK_EQ(toWire(PIOOutput::High), '1');
+  PIOOutput v{};
+  HMT_CHECK(fromWire('0', v) && v == PIOOutput::Low);
+  HMT_CHECK(fromWire('1', v) && v == PIOOutput::High);
+  HMT_CHECK(!fromWire('x', v));
+}
+
+HMT_TEST(ibeacon_deploy_mode_wire_codes) {
+  // Ada sends "AT+DELO" + (pos + 1) as the deploy-mode byte; pos(Broadcast_Scanning)=0 -> '1',
+  // pos(Only_Broadcast)=1 -> '2'. Decode must round-trip.
+  HMT_CHECK_EQ(static_cast<int>(iBeaconDeployMode::Broadcast_Scanning), 0);
+  HMT_CHECK_EQ(static_cast<int>(iBeaconDeployMode::Only_Broadcast), 1);
+}
+
+HMT_TEST(protocol_constants_byte_exact) {
+  // OK+ / AT+ prefixes used across the driver.
+  HMT_CHECK(std::string(OkGet) == "OK+Get:");
+  HMT_CHECK(std::string(OkSet) == "OK+Set:");
+  HMT_CHECK(std::string(OkConn) == "OK+CONN");
+  HMT_CHECK(std::string(OkLost) == "OK+LOST");
+  HMT_CHECK(std::string(OkDiscs) == "OK+DISCS");
+  HMT_CHECK(std::string(OkDisc) == "OK+DISC:");
+  HMT_CHECK(std::string(OkIBeacon) == "OK+DISC");
+  HMT_CHECK(std::string(OkName) == "OK+NAME:");
+  HMT_CHECK(std::string(OkRssi) == "OK+RSSI:");
+  HMT_CHECK(std::string(OkDiscEnd) == "OK+DISCE");
+  HMT_CHECK(std::string(OkSendOk) == "OK+SEND-OK");
+  HMT_CHECK(std::string(OkDataEr) == "OK+DATA-ER");
+  HMT_CHECK(std::string(WhenConnectedMessage) == "OK+CONN");
+  HMT_CHECK(std::string(WhenDisconnectedMessage) == "OK+LOST");
+}
+
 HMT_MAIN()
