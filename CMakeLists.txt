@@ -42,3 +42,16 @@ install(TARGETS hm11 EXPORT hm11Targets
   LIBRARY DESTINATION lib)
 install(DIRECTORY include/ DESTINATION include)
 install(EXPORT hm11Targets NAMESPACE hm11:: DESTINATION lib/cmake/hm11)
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+configure_package_config_file(cmake/hm11Config.cmake.in
+  "${CMAKE_CURRENT_BINARY_DIR}/hm11Config.cmake"
+  INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/hm11)
+write_basic_package_version_file(
+  "${CMAKE_CURRENT_BINARY_DIR}/hm11ConfigVersion.cmake"
+  VERSION ${PROJECT_VERSION}
+  COMPATIBILITY SameMajorVersion)
+install(FILES
+  "${CMAKE_CURRENT_BINARY_DIR}/hm11Config.cmake"
+  "${CMAKE_CURRENT_BINARY_DIR}/hm11ConfigVersion.cmake"
+  DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/hm11)

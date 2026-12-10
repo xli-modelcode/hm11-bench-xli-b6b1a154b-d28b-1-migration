@@ -49,3 +49,21 @@ Build and test:
 
     cmake -S . -B build -DBUILD_TESTING=ON && cmake --build build -j2
     ctest --test-dir build --output-on-failure
+
+## Demo
+
+`hm11-demo` drives the driver against a scripted fake UART and prints the
+AT bytes on the wire and the parsed results:
+
+    cmake --build build --target hm11-demo
+    ./build/examples/hm11-demo/hm11-demo
+
+It acts as the runnable healthcheck for the port.
+
+## Naming
+
+The C++ API uses `snake_case` (`getRole`, `setAdvertisingInterval`, ...);
+Ada names with leading capitals are lower-camel-cased, and the `Ada_Case`
+protocol constants stay in the `AT+`/`OK+` wire strings exactly as the module
+expects them. Callbacks keep their Ada spelling (`ReceiveHandler`,
+`LastReadPositionHandler`).
