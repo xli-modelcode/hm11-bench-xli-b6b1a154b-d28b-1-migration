@@ -1,0 +1,3 @@
+add_executable(test_response_buffer test_response_buffer.cpp)
+target_link_libraries(test_response_buffer PRIVATE hm11)
+add_test(NAME response_buffer COMMAND test_response_buffer)
