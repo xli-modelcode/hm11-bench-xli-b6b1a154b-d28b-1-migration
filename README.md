@@ -13,8 +13,19 @@ Stage 2 (plumbing + simple commands) is implemented:
   link-layer, iBeacon, work mode, sensor/pin, GATT simple commands, notify
   enable/disable/read, `Set_Method_And_Characteristic_Handle`,
   `Send_Data_To_Characteristic`).
-- Streaming commands (`Scan`, `Scan_iBeacon`, `Find_*`, UUID notify streams)
-  are intentionally not ported yet; they land in stage 3.
+- Streaming commands (`Scan`, `Scan_iBeacon`, `Find_All_Services_UUID`,
+  `Find_All_Characteristic_UUID`, `Find_Characteristic_UUID`,
+  `Read_Characteristic_UUID`) are ported. They drive the receive path in
+  stream mode and parse the ring buffer through the injected
+  `LastReadPositionHandler`, mirroring the Ada `As_Stream` flow. The parsers
+  wait for more bytes when a record is only partially buffered (the Ada code
+  would spin in place), and the `Scan_iBeacon` record framing uses a
+  self-consistent layout ("OK+DISC" + 66-byte payload, terminated by
+  `OK+DISCE`); the Ada constants for this path are internally inconsistent
+  and are not reproduced.
+- Stream framing helpers live in `src/driver.cpp` (`streamLoop`,
+  `streamUuidRecords`, `drainStream`); tests are in `tests/test_streaming.cpp`
+  with a scripted stream fixture in `tests/fake_stream.hpp`.
 - `tests/` contains a zero-dependency test harness, a scripted `FakeUartPort`,
   and suites covering the response buffer, the wire mappings, and the driver's
   AT framing / parse / error paths.

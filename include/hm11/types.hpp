@@ -189,6 +189,33 @@ constexpr BoundedString<N> boundedFrom(std::string_view s) {
   return out;
 }
 
+// --- Streaming callback types -------------------------------------------------
+// Signatures mirror the Ada Discovered_Callback / Discovered_iBeacon_Callback /
+// Service_UUID_Callback / Characteristic_UUID_Callback access-to-procedure types.
+
+using DiscoveredCallback = std::function<void(char id, const MACAddress& mac,
+                                              std::string_view name,
+                                              std::string_view rssi)>;
+// Called when Scan discovers a device. Name and RSSI may be empty depending on
+// Set_Show_Device_Information_When_Discovery. The `id` is the Raw byte captured
+// in the Ada driver's Discovered_Info record (never set by the current Ada
+// firmware parser, defaults to ' ').
+
+using DiscoveredIBeaconCallback = std::function<void(std::string_view device)>;
+// `device` has the format P0:P1:P2:P3:P4 where P0 is 8 bytes (factory ID),
+// P1 is 32 bytes (iBeacon UUID), P2 is 10 bytes (major/minor/measured power),
+// P3 is 12 bytes (MAC address), P4 is 4 bytes (RSSI). All ASCII.
+
+using ServiceUUIDCallback = std::function<void(std::string_view service)>;
+// `service` is [P1]:[P2]:[P3] — 4-byte start handle, 4-byte end handle,
+// 4-byte 16-bit UUID, all ASCII.
+
+using CharacteristicUUIDCallback = std::function<void(std::string_view characteristic)>;
+// `characteristic` is [P1]:[P2]:[P3] — 4-byte handle, 14-byte properties,
+// 4-byte UUID, all ASCII.
+
+enum class ScanStage : std::uint8_t { Selection, MAC, Name, RSSI };
+
 }  // namespace hm11
 
 #endif  // HM11_TYPES_HPP

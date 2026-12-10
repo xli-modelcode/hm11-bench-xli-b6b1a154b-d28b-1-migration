@@ -1064,4 +1064,317 @@ void Hm11Driver::sendDataToCharacteristic(const HandleType& handle,
   status = transmit("AT+SEND_DATA" + m + view(handle), data);
 }
 
+
+// --- Streaming (As_Stream) operations ---------------------------------------
+// Ports of the Ada Scan / Scan_iBeacon / Find_*_UUID family. All of them share
+// the same shape: transmit the command, receive the device response as a
+// stream through the configured ReceiveHandler (which fills the circular
+// response buffer), then poll the injected LastReadPositionHandler for the
+// write position of the ring. The parse loop consumes whole records as they
+// become available; when fewer bytes are present than a record needs, it waits
+// for the next poll instead of spinning (the Ada original spun in place).
+//
+// Ada's circular-buffer helpers are reused via ResponseBuffer: start_with ==
+// Start_With, find == Find, calc_length == Calc_Lenght, move_forward == Move,
+// append == Append, copy_string == Copy. Ada indices are 1-based; everything
+// here is 0-based and positions are kept modulo kCapacity.
+
+namespace {
+constexpr std::size_t kRingCapacity = ResponseBuffer::kCapacity;
+constexpr std::string_view kCrlf = "\r\n";
+constexpr std::size_t kStarHeaderLength = 56;  // 56 '*' bytes frame UUID dumps
+
+std::size_t advanceRing(std::size_t pos, std::size_t n) {
+  pos += n;
+  if (pos >= kRingCapacity) pos %= kRingCapacity;
+  return pos;
+}
+
+std::size_t lastIndexOf(std::size_t zero) {
+  return (zero + kRingCapacity - 1) % kRingCapacity;
+}
+}  // namespace
+
+void Hm11Driver::streamLoop(const std::function<bool(std::size_t zero, std::size_t length)>& step,
+                            std::size_t& pos, bool& streamClosed) {
+  for (;;) {
+    std::size_t zero = 0;
+    bool closed = false;
+    lastReadPosition_(closed, zero);
+    streamClosed = closed;
+    if (closed) return;
+    zero %= kRingCapacity;
+    if (!step(zero, buffer_.calc_length(pos, zero))) return;
+  }
+}
+
+void Hm11Driver::drainStream(std::uint32_t timeoutMs, UartStatus& status) {
+  UartStatus drain = UartStatus::Ok;
+  receiveInto(buffer_.data(), buffer_.size(), timeoutMs, /*asStream=*/false, drain);
+  if (status == UartStatus::Ok) status = drain;
+}
+
+void Hm11Driver::scan(const DiscoveredCallback& callback, std::uint32_t timeoutMs,
+                      UartStatus& status) {
+  constexpr std::string_view kOkDiscs = OkDiscs;
+  constexpr std::string_view kOkDisc = OkDisc;
+  constexpr std::string_view kOkName = OkName;
+  constexpr std::string_view kOkRssi = OkRssi;
+  constexpr std::string_view kOkDiscEnd = OkDiscEnd;
+  constexpr std::size_t kMinPrefix = 8;
+
+  if (!lastReadPosition_) {
+    status = UartStatus::Err_Error;
+    return;
+  }
+
+  struct Discovered {
+    char id = ' ';
+    MACAddress mac{};
+    bool present = false;
+    std::string name;
+    std::string rssi;
+  };
+  Discovered info;
+
+  const auto fireCallback = [&]() {
+    if (!info.present) return;
+    callback(info.id, info.mac, info.name, info.rssi);
+    info = Discovered{};
+  };
+
+  status = transmit("AT+DISC?");
+  if (status != UartStatus::Ok) return;
+
+  receiveInto(buffer_.data(), buffer_.size(), timeoutMs, /*asStream=*/true, status);
+
+  std::size_t pos = 0;
+  ScanStage kind = ScanStage::Selection;
+  bool streamClosed = false;
+
+  auto step = [&](std::size_t zero, std::size_t length) -> bool {
+    const std::size_t last = lastIndexOf(zero);
+    while (length != 0) {
+      if (buffer_.start_with(kOkDiscEnd, pos, last)) return false;  // hard end marker
+
+      switch (kind) {
+        case ScanStage::Selection: {
+          if (length < kMinPrefix) return true;  // wait for more bytes
+          bool matched = false;
+          if (buffer_.start_with(kOkDiscs, pos, last)) {
+            length = buffer_.move_forward(pos, kOkDiscs.size(), zero);
+            matched = true;
+          } else if (buffer_.start_with(kOkDisc, pos, last)) {
+            length = buffer_.move_forward(pos, kOkDisc.size(), zero);
+            kind = ScanStage::MAC;
+            matched = true;
+          } else if (buffer_.start_with(kOkName, pos, last)) {
+            length = buffer_.move_forward(pos, kOkName.size(), zero);
+            kind = ScanStage::Name;
+            matched = true;
+          } else if (buffer_.start_with(kOkRssi, pos, last)) {
+            length = buffer_.move_forward(pos, kOkRssi.size(), zero);
+            kind = ScanStage::RSSI;
+            matched = true;
+          }
+          if (!matched) {
+            // No known prefix but enough bytes buffered: skip one byte to resync.
+            pos = advanceRing(pos, 1);
+            length = buffer_.calc_length(pos, zero);
+          }
+          break;
+        }
+        case ScanStage::MAC: {
+          fireCallback();  // close out any previous record before starting a new one
+          constexpr std::size_t kMacLen = MACAddress{}.size();
+          if (length < kMacLen) return true;  // wait for the full address
+          buffer_.copy_out(reinterpret_cast<std::uint8_t*>(info.mac.data()), kMacLen, pos);
+          info.present = true;
+          length = buffer_.move_forward(pos, kMacLen, zero);
+          kind = ScanStage::Selection;
+          break;
+        }
+        case ScanStage::Name:
+        case ScanStage::RSSI: {
+          const bool isName = (kind == ScanStage::Name);
+          std::string& acc = isName ? info.name : info.rssi;
+          const std::size_t cap = isName ? MaxNameLength : MaxRssiLength;
+          const std::size_t eon = buffer_.find(kCrlf, pos, last);
+          if (eon == ResponseBuffer::kNotFound) {
+            // Hold back a trailing CR: it may be half of the CRLF terminator,
+            // so wait for the next byte before consuming it.
+            std::size_t avail = buffer_.calc_length(pos, zero);
+            if (avail != 0 && buffer_.at(last) == '\r') --avail;
+            if (avail != 0) {
+              const std::size_t endPos = (pos + avail - 1) % kRingCapacity;
+              buffer_.append(acc, pos, endPos);
+              if (acc.size() > cap) acc.resize(cap);
+              pos = (pos + avail) % kRingCapacity;
+            }
+            length = 0;
+          } else {
+            if (eon != pos) {
+              buffer_.append(acc, pos, (eon + kRingCapacity - 1) % kRingCapacity);
+              if (acc.size() > cap) acc.resize(cap);
+            }
+            pos = advanceRing(eon, kCrlf.size());
+            kind = ScanStage::Selection;
+            length = buffer_.calc_length(pos, zero);
+          }
+          break;
+        }
+      }
+    }
+    return true;
+  };
+
+  streamLoop(step, pos, streamClosed);
+  fireCallback();
+
+  if (!streamClosed) drainStream(kDefaultTimeoutMs, status);
+}
+
+void Hm11Driver::scanIBeacon(const DiscoveredIBeaconCallback& callback,
+                             std::uint32_t timeoutMs, UartStatus& status) {
+  // Wire format, mirroring the Ada Scan_iBeacon: a one-time "OK+DISCS" hello,
+  // then one record per discovered beacon ("OK+DISC" + a 66-byte payload:
+  // 8 factory ID + 32 UUID + 10 major/minor/measured power + 12 MAC +
+  // 4 RSSI, all ASCII), terminated by "OK+DISCE". The callback receives the
+  // 66-byte payload (P0..P4). The Ada constants for this path are internally
+  // inconsistent (Discovered_iBeacon_Lenght = 74 counts the hello prefix, and
+  // the Copy/Move offsets do not line up), so this port implements the
+  // self-consistent reading: hello (8), then repeated 7 + 66 byte records.
+  constexpr std::string_view kOkDiscEnd = OkDiscEnd;
+  constexpr std::string_view kOkDiscs = OkDiscs;
+  constexpr std::string_view kOkDisc = OkIBeacon;  // "OK+DISC" (no trailing ':')
+  constexpr std::size_t kPayloadLength = 8 + 32 + 10 + 12 + 4;  // 66
+  constexpr std::size_t kRecordLength = kOkDisc.size() + kPayloadLength;  // 73
+  constexpr std::size_t kMinPrefix = kOkDiscEnd.size();  // 8, longest marker
+
+  if (!lastReadPosition_) {
+    status = UartStatus::Err_Error;
+    return;
+  }
+
+  status = transmit("AT+DISI?");
+  if (status != UartStatus::Ok) return;
+
+  receiveInto(buffer_.data(), buffer_.size(), timeoutMs, /*asStream=*/true, status);
+
+  std::size_t pos = 0;
+  bool streamClosed = false;
+
+  auto step = [&](std::size_t zero, std::size_t length) -> bool {
+    const std::size_t last = lastIndexOf(zero);
+    while (length >= kMinPrefix) {
+      if (buffer_.start_with(kOkDiscEnd, pos, last)) return false;
+      if (buffer_.start_with(kOkDiscs, pos, last)) {
+        length = buffer_.move_forward(pos, kOkDiscs.size(), zero);
+        continue;
+      }
+      if (buffer_.start_with(kOkDisc, pos, last)) {
+        if (length < kRecordLength) return true;  // wait for the rest of the record
+        const std::string device =
+            buffer_.copy_string(kPayloadLength, advanceRing(pos, kOkDisc.size()));
+        callback(device);
+        length = buffer_.move_forward(pos, kRecordLength, zero);
+        continue;
+      }
+      // Unrecognized byte: skip one to guarantee forward progress.
+      pos = advanceRing(pos, 1);
+      length = buffer_.calc_length(pos, zero);
+    }
+    return true;
+  };
+
+  streamLoop(step, pos, streamClosed);
+
+  if (!streamClosed) drainStream(kDefaultTimeoutMs, status);
+}
+
+void Hm11Driver::streamUuidRecords(const std::function<void(std::string_view)>& callback,
+                                   std::size_t recordLength,
+                                   std::uint32_t timeoutMs,
+                                   UartStatus& status) {
+  constexpr std::string_view kHeader(
+      "********************************************************", kStarHeaderLength);
+
+  if (!lastReadPosition_) {
+    status = UartStatus::Err_Error;
+    return;
+  }
+
+  receiveInto(buffer_.data(), buffer_.size(), timeoutMs, /*asStream=*/true, status);
+
+  std::size_t pos = 0;
+  bool started = false;
+  bool streamClosed = false;
+
+  auto step = [&](std::size_t zero, std::size_t length) -> bool {
+    const std::size_t last = lastIndexOf(zero);
+    while (length != 0) {
+      if (buffer_.at(pos) == static_cast<std::uint8_t>('*')) {
+        if (length < kStarHeaderLength) return true;  // wait for the full header
+        if (buffer_.start_with(kHeader, pos, last)) {
+          if (started) return false;  // second header terminates the dump
+          started = true;
+          length = buffer_.move_forward(pos, kStarHeaderLength, zero);
+          continue;
+        }
+        // Full window but not a header: skip one byte to keep moving.
+        pos = advanceRing(pos, 1);
+        length = buffer_.calc_length(pos, zero);
+        continue;
+      }
+      if (buffer_.start_with(kCrlf, pos, last)) {
+        length = buffer_.move_forward(pos, kCrlf.size(), zero);
+        continue;
+      }
+      if (length < recordLength) return true;  // wait for the rest of the record
+      const std::string record = buffer_.copy_string(recordLength, pos);
+      callback(record);
+      length = buffer_.move_forward(pos, recordLength, zero);
+    }
+    return true;
+  };
+
+  streamLoop(step, pos, streamClosed);
+
+  if (!streamClosed) drainStream(kDefaultTimeoutMs, status);
+}
+
+void Hm11Driver::readCharacteristicUUID(const CharacteristicUUIDCallback& callback,
+                                        std::uint32_t timeoutMs,
+                                        UartStatus& status) {
+  streamUuidRecords([&callback](std::string_view record) { callback(record); },
+                    /*recordLength=*/24, timeoutMs, status);
+}
+
+void Hm11Driver::findAllServicesUUID(const ServiceUUIDCallback& callback,
+                                     std::uint32_t timeoutMs,
+                                     UartStatus& status) {
+  status = transmit("AT+FINDSERVICES?");
+  if (status != UartStatus::Ok) return;
+  streamUuidRecords([&callback](std::string_view record) { callback(record); },
+                    /*recordLength=*/14, timeoutMs, status);
+}
+
+void Hm11Driver::findAllCharacteristicUUID(const CharacteristicUUIDCallback& callback,
+                                           std::uint32_t timeoutMs,
+                                           UartStatus& status) {
+  status = transmit("AT+FINDALLCHARS?");
+  if (status != UartStatus::Ok) return;
+  readCharacteristicUUID(callback, timeoutMs, status);
+}
+
+void Hm11Driver::findCharacteristicUUID(const HandleType& from, const HandleType& to,
+                                        const CharacteristicUUIDCallback& callback,
+                                        std::uint32_t timeoutMs,
+                                        UartStatus& status) {
+  status = transmit(std::string("AT+CHAR") + view(from) + view(to) + "?");
+  if (status != UartStatus::Ok) return;
+  readCharacteristicUUID(callback, timeoutMs, status);
+}
+
+
 }  // namespace hm11

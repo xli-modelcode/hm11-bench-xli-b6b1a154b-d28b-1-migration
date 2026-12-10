@@ -10,3 +10,8 @@ add_executable(test_driver test_driver.cpp)
 target_link_libraries(test_driver PRIVATE hm11)
 target_include_directories(test_driver PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 add_test(NAME driver COMMAND test_driver)
+
+add_executable(test_streaming test_streaming.cpp)
+target_link_libraries(test_streaming PRIVATE hm11)
+target_include_directories(test_streaming PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+add_test(NAME streaming COMMAND test_streaming)

@@ -13,6 +13,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <functional>
 
 #include "hm11/protocol.hpp"
 #include "hm11/response_buffer.hpp"
@@ -232,6 +233,28 @@ class Hm11Driver {
                                      UartStatus& status);
 
 
+  // --- Streaming (As_Stream) operations ---------------------------------------
+  // These mirror the Ada Scan / Scan_iBeacon / Find_*_UUID family. They drive
+  // the receive handler in stream mode and drain bytes through the circular
+  // response buffer, driven by the injected LastReadPositionHandler.
+
+  void scan(const DiscoveredCallback& callback, std::uint32_t timeoutMs,
+            UartStatus& status);
+  void scanIBeacon(const DiscoveredIBeaconCallback& callback,
+                   std::uint32_t timeoutMs, UartStatus& status);
+  void findAllServicesUUID(const ServiceUUIDCallback& callback,
+                           std::uint32_t timeoutMs, UartStatus& status);
+  void findAllCharacteristicUUID(const CharacteristicUUIDCallback& callback,
+                                 std::uint32_t timeoutMs, UartStatus& status);
+  void findCharacteristicUUID(const HandleType& from, const HandleType& to,
+                              const CharacteristicUUIDCallback& callback,
+                              std::uint32_t timeoutMs, UartStatus& status);
+  // Stream the "READ_UUID"-style dump emitted after the Find_* commands: a
+  // 56-byte '*' header, CRLF-separated fixed-size records, then a second
+  // header. Callbacks fire per record.
+  void readCharacteristicUUID(const CharacteristicUUIDCallback& callback,
+                              std::uint32_t timeoutMs, UartStatus& status);
+
   // --- Notification / data path (non-streaming) --------------------------------
 
   void enableCharacteristicNotify(const HandleType& handle, UartStatus& status,
@@ -247,6 +270,16 @@ class Hm11Driver {
                                 std::span<const std::uint8_t> data, UartStatus& status);
 
  private:
+  // Shared driver for the streaming parsers. `step` returns false to stop.
+  void streamLoop(const std::function<bool(std::size_t zero, std::size_t length)>& step,
+                  std::size_t& pos, bool& streamClosed);
+  // Drain the stream with a blocking (non-stream) receive, mirroring the Ada
+  // "Stop stream" receive after the main loop.
+  void drainStream(std::uint32_t timeoutMs, UartStatus& status);
+  // Shared implementation for the Find_*_UUID stream parsers.
+  void streamUuidRecords(const std::function<void(std::string_view)>& callback,
+                         std::size_t recordLength, std::uint32_t timeoutMs,
+                         UartStatus& status);
   // Receive through the configured receive handler.
   UartStatus receiveInto(std::uint8_t* data, std::size_t length,
                          std::uint32_t timeoutMs, bool asStream,
