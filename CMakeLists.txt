@@ -10,6 +10,7 @@ option(HM11_BUILD_DEMO "Build the hm11-demo example" ON)
 add_library(hm11 STATIC
   src/response_buffer.cpp
   src/uart.cpp
+  src/driver.cpp
 )
 add_library(hm11::hm11 ALIAS hm11)
 target_include_directories(hm11

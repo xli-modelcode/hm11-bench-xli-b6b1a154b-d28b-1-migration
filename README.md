@@ -1,1 +1,40 @@
 # hm11-bench-xli-b6b1a154b-d28b-1-migration
+## Status
+
+Stage 2 (plumbing + simple commands) is implemented:
+
+- `hm11/protocol.hpp` — enum ↔ wire-code mapping tables (`toWire` / `fromWire`),
+  `SendDataMethod`/`SendDataCharacteristic` two-character codes, and the
+  `ConnectResult` character decoder.
+- `hm11/driver.hpp` / `src/driver.cpp` — `Hm11Driver`, a translation of the Ada
+  `HM11` package's non-streaming surface: low-level `transmit`,
+  `checkResponse`, `transmitAndCheck`, `defaultReceiveHandler` wiring, and all
+  simple set/get commands (role, advertising, white list, battery, UART,
+  link-layer, iBeacon, work mode, sensor/pin, GATT simple commands, notify
+  enable/disable/read, `Set_Method_And_Characteristic_Handle`,
+  `Send_Data_To_Characteristic`).
+- Streaming commands (`Scan`, `Scan_iBeacon`, `Find_*`, UUID notify streams)
+  are intentionally not ported yet; they land in stage 3.
+- `tests/` contains a zero-dependency test harness, a scripted `FakeUartPort`,
+  and suites covering the response buffer, the wire mappings, and the driver's
+  AT framing / parse / error paths.
+
+Known intentional fidelity notes (kept from the Ada source):
+
+- `getBondMode` reads `AT+SHOW?` (the Ada source does this too).
+- `setModuleAutoSleep` / `setSaveConnectedMAC` take an inverted boolean, matching
+  the Ada `Image (not Value)` behaviour.
+- `setPowerPinOutput` / `setConnectPinOutput` answer with `OK+Get:` (not
+  `OK+Set:`), matching the Ada `Ok_Get` usage.
+- `setPIOCollectionRate` also expects `OK+Get:`, matching the Ada.
+- `getPIOOutputStatus` treats `PIO == 1` as the `AT+PIO1?` / `OK+Get:` case and
+  other PIOs as `OK+PIO<n>:`.
+- `setIBeaconDeployMode` sends `pos+1` (`1` or `2`) like the Ada.
+- `getSensorWorkInterval` reads a trailing NUL to decide between the 1- and
+  2-digit response forms.
+- Ada quirks that this port preserves verbatim are documented in code comments.
+
+Build and test:
+
+    cmake -S . -B build -DBUILD_TESTING=ON && cmake --build build -j2
+    ctest --test-dir build --output-on-failure
