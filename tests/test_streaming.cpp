@@ -396,6 +396,52 @@ HMT_TEST(scan_record_straddling_ring_boundary) {
   HMT_CHECK(found);
 }
 
+HMT_TEST(scan_record_crlf_straddling_ring_boundary) {
+  // Position a record so the CRLF terminating its OK+NAME line lands with the
+  // CR at kCapacity-1 and the LF at index 0.
+  const std::size_t cap = ResponseBuffer::kCapacity;
+  const std::string name = "Boundary";
+  const std::string record_prefix = std::string("OK+DISC:") + mac('Z') + "OK+NAME:" + name;
+  // We want absolute index of the CR (end of record_prefix) to equal cap-1.
+  const std::size_t prefix_len = std::string("OK+DISCS").size();
+  std::size_t filler_target = (cap - 1) - prefix_len;  // bytes before the record
+  std::string payload = "OK+DISCS";
+  std::string filler_unit;
+  {
+    // Build full filler records whose total length is filler_target.
+    // Use a single partial padding name record, then correct it: simpler to
+    // pad with a repeated pattern using a single large filler record is not
+    // valid framing, so instead pad with complete records and adjust.
+    // Here we do it directly: pad with raw bytes is not allowed (would be
+    // parsed), so construct using one custom-length NAME record.
+  }
+  // Simpler deterministic layout: one filler device whose NAME length is
+  // chosen so the following record's CR lands exactly at cap-1.
+  const std::string fixed_head = "OK+DISC:" + mac('F') + "OK+NAME:";
+  const std::string fixed_tail = "\r\n" "OK+RSSI:-1\r\n";
+  // total filler length = fixed_head + pad + fixed_tail; we need
+  // prefix_len + filler_len == cap - 1
+  const std::size_t pad_len = (cap - 1) - prefix_len - fixed_head.size() - fixed_tail.size();
+  std::string filler = fixed_head + std::string(pad_len, 'f') + fixed_tail;
+  payload += filler;
+  payload += record_prefix;         // ends at absolute index cap-1 (the CR)
+  payload += "\r\n";               // CR at cap-1, LF at 0
+  payload += "OK+RSSI:-9\r\n";
+  payload += "OK+DISCE";
+  StreamFixture f(StreamScript::chunked(payload, 97));
+  std::vector<std::pair<std::string, std::string>> seen;
+  UartStatus st = UartStatus::Ok;
+  f.driver.scan([&](char, const MACAddress&, std::string_view name, std::string_view rssi) {
+    seen.emplace_back(std::string(name), std::string(rssi));
+  }, 1000, st);
+  HMT_CHECK(st == UartStatus::Ok);
+  bool found = false;
+  for (const auto& p : seen) {
+    if (p.first == name) { found = true; HMT_CHECK(p.second == "-9"); }
+  }
+  HMT_CHECK(found);
+}
+
 HMT_TEST(find_all_services_uuid_stream_larger_than_ring) {
   const std::size_t cap = ResponseBuffer::kCapacity;
   const std::string header(56, '*');

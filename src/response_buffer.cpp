@@ -68,6 +68,23 @@ std::size_t ResponseBuffer::find(std::string_view value, std::size_t from,
   }
   std::size_t r = scan(from, kCapacity - n);
   if (r != kNotFound) return r;
+  // Matches straddling the end of the ring: start at i in (kCapacity-n, kCapacity),
+  // wrapping into the start of the ring. The wrapped tail must not extend past `to`.
+  if (kCapacity >= n + 1) {
+    for (std::size_t i = kCapacity - n + 1; i < kCapacity; ++i) {
+      const std::size_t head = kCapacity - i;
+      const std::size_t tail = n - head;
+      if (tail > to + 1) break;
+      bool ok = true;
+      for (std::size_t j = 0; j < head && ok; ++j) {
+        if (data_[i + j] != static_cast<std::uint8_t>(value[j])) ok = false;
+      }
+      for (std::size_t j = 0; j < tail && ok; ++j) {
+        if (data_[j] != static_cast<std::uint8_t>(value[head + j])) ok = false;
+      }
+      if (ok) return i;
+    }
+  }
   if (to + 1 >= n) return scan(0, to + 1 - n);
   return kNotFound;
 }

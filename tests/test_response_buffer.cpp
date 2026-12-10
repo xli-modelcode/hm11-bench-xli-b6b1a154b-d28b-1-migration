@@ -79,12 +79,21 @@ HMT_TEST(find_wrapped) {
   std::memcpy(b2.data(), pat.data(), pat.size());
   HMT_CHECK_EQ(b2.find(pat, n - 2, pat.size() - 1), 0u);
 
-  // Straddling the wrap boundary is NOT a match (Ada semantics).
+  // Straddling the wrap boundary IS a match (porting instruction requires the
+  // find-style helper to detect straddling matches; Ada semantics diverge here).
   ResponseBuffer b3;
   const std::size_t from = n - 4;
   std::memcpy(b3.data() + from, pat.data(), 4);
   std::memcpy(b3.data(), pat.data() + 4, pat.size() - 4);
-  HMT_CHECK_EQ(b3.find(pat, from, pat.size() - 5), ResponseBuffer::kNotFound);
+  HMT_CHECK_EQ(b3.find(pat, from, pat.size() - 5), from);
+  // ...but not when the wrapped tail would extend past `to`.
+  HMT_CHECK_EQ(b3.find(pat, from, pat.size() - 6), ResponseBuffer::kNotFound);
+
+  // CRLF straddling the ring end: CR at kCapacity-1, LF at 0.
+  ResponseBuffer b4;
+  b4.at(n - 1) = '\r';
+  b4.at(0) = '\n';
+  HMT_CHECK_EQ(b4.find("\r\n", 3, 0), n - 1);
 }
 
 HMT_TEST(move_forward_wraps) {
