@@ -1,0 +1,14 @@
+build/
+build-*/
+out/
+*.o
+*.a
+*.obj
+*.exe
+Testing/
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+ctest_install_dir/
+.vscode/
+.idea/
