@@ -1235,7 +1235,7 @@ void Hm11Driver::scan(const DiscoveredCallback& callback, std::uint32_t timeoutM
   streamLoop(step, pos, streamClosed);
   fireCallback();
 
-  if (!streamClosed) drainStream(kDefaultTimeoutMs, status);
+  if (!streamClosed) drainStream(timeoutMs, status);
 }
 
 void Hm11Driver::scanIBeacon(const DiscoveredIBeaconCallback& callback,
@@ -1293,7 +1293,7 @@ void Hm11Driver::scanIBeacon(const DiscoveredIBeaconCallback& callback,
 
   streamLoop(step, pos, streamClosed);
 
-  if (!streamClosed) drainStream(kDefaultTimeoutMs, status);
+  if (!streamClosed) drainStream(timeoutMs, status);
 }
 
 void Hm11Driver::streamUuidRecords(const std::function<void(std::string_view)>& callback,
@@ -1344,7 +1344,7 @@ void Hm11Driver::streamUuidRecords(const std::function<void(std::string_view)>& 
 
   streamLoop(step, pos, streamClosed);
 
-  if (!streamClosed) drainStream(kDefaultTimeoutMs, status);
+  if (!streamClosed) drainStream(timeoutMs, status);
 }
 
 void Hm11Driver::readCharacteristicUUID(const CharacteristicUUIDCallback& callback,
