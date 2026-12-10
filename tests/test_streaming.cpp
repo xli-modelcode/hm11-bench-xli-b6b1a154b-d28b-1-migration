@@ -602,4 +602,43 @@ HMT_TEST(find_all_services_uuid_missing_last_read_position_handler_fails) {
   HMT_CHECK(!called);
 }
 
+HMT_TEST(scan_drain_failure_propagates_after_clean_stream) {
+  StreamFixture f(StreamScript::whole(
+      std::string("OK+DISCS") + "OK+DISC:" + mac('A') + "OK+NAME:Dev\r\n" +
+      "OK+RSSI:-42\r\n" + "OK+DISCE"));
+  f.script->drainStatus = UartStatus::Err_Error;
+  UartStatus st = UartStatus::Ok;
+  int called = 0;
+  f.driver.scan([&](char, const MACAddress&, std::string_view, std::string_view) { ++called; },
+                1000, st);
+  HMT_CHECK_EQ(called, 1);
+  HMT_CHECK(st == UartStatus::Err_Error);
+}
+
+HMT_TEST(scan_ibeacon_drain_failure_propagates_after_clean_stream) {
+  std::string payload = "OK+DISCS";
+  payload += "OK+DISC";
+  payload += std::string(8, 'F');
+  payload += std::string(32, 'U');
+  payload += std::string(10, '1');
+  payload += std::string(12, 'B');
+  payload += std::string(4, '9');
+  payload += "OK+DISCE";
+  StreamFixture f(StreamScript::whole(payload));
+  f.script->drainStatus = UartStatus::Err_Error;
+  UartStatus st = UartStatus::Ok;
+  f.driver.scanIBeacon([&](std::string_view) {}, 1000, st);
+  HMT_CHECK(st == UartStatus::Err_Error);
+}
+
+HMT_TEST(find_all_services_uuid_drain_failure_propagates_after_clean_stream) {
+  const std::string header(56, '*');
+  std::string payload = header + "\r\n" + header;
+  StreamFixture f(StreamScript::whole(payload));
+  f.script->drainStatus = UartStatus::Err_Error;
+  UartStatus st = UartStatus::Ok;
+  f.driver.findAllServicesUUID([](std::string_view) {}, 1000, st);
+  HMT_CHECK(st == UartStatus::Err_Error);
+}
+
 HMT_MAIN()

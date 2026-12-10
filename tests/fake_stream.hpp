@@ -44,6 +44,7 @@ struct StreamScript {
   std::size_t chunk = 0;
   std::size_t revealed = 0;    // bytes revealed so far (chunked mode)
   std::uint8_t* dest = nullptr;  // ring buffer captured by the receive handler
+  hm11::UartStatus drainStatus = hm11::UartStatus::Ok;  // non-stream drain result
 
   // Reveal the next slice of the payload into the ring, wrapping modulo the
   // ring capacity exactly like the hardware write pointer.
@@ -93,7 +94,7 @@ inline hm11::ReceiveHandler makeStreamReceive(const std::shared_ptr<StreamScript
       }
       return hm11::UartStatus::Ok;
     }
-    return hm11::UartStatus::Ok;  // non-stream drain after stream end
+    return s->drainStatus;  // non-stream drain after stream end
   };
 }
 
