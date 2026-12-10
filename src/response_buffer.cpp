@@ -21,7 +21,9 @@ bool ResponseBuffer::start_with(std::string_view value, std::size_t from,
     return true;
   }
 
-  // Wrapped: compare the head part and the tail part separately.
+  // Wrapped: the match window is [from, end) U [0, to]. Compare the head
+  // bytes that fit before the end of the ring, then the tail bytes at the
+  // start of the ring — the tail may not exceed `to + 1` bytes (Ada semantics).
   const std::size_t head = kCapacity - from;  // bytes from `from` to end
   if (n <= head) {
     for (std::size_t i = 0; i < n; ++i) {
@@ -29,10 +31,12 @@ bool ResponseBuffer::start_with(std::string_view value, std::size_t from,
     }
     return true;
   }
+  const std::size_t tail = n - head;
+  if (tail > to + 1) return false;
   for (std::size_t i = 0; i < head; ++i) {
     if (data_[from + i] != static_cast<std::uint8_t>(value[i])) return false;
   }
-  for (std::size_t i = 0; i < n - head; ++i) {
+  for (std::size_t i = 0; i < tail; ++i) {
     if (data_[i] != static_cast<std::uint8_t>(value[head + i])) return false;
   }
   return true;

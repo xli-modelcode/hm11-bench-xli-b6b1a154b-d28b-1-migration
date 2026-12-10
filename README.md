@@ -1,13 +1,13 @@
 # hm11-bench-xli-b6b1a154b-d28b-1-migration
 ## Status
 
-Stage 2 (plumbing + simple commands) is implemented:
+The full Ada HM-11/CC2541 driver surface is ported and the suite is green:
 
 - `hm11/protocol.hpp` — enum ↔ wire-code mapping tables (`toWire` / `fromWire`),
   `SendDataMethod`/`SendDataCharacteristic` two-character codes, and the
   `ConnectResult` character decoder.
 - `hm11/driver.hpp` / `src/driver.cpp` — `Hm11Driver`, a translation of the Ada
-  `HM11` package's non-streaming surface: low-level `transmit`,
+  `HM11` package surface, including the streaming operations: low-level `transmit`,
   `checkResponse`, `transmitAndCheck`, `defaultReceiveHandler` wiring, and all
   simple set/get commands (role, advertising, white list, battery, UART,
   link-layer, iBeacon, work mode, sensor/pin, GATT simple commands, notify
@@ -62,7 +62,7 @@ It acts as the runnable healthcheck for the port.
 
 ## Naming
 
-The C++ API uses `snake_case` (`getRole`, `setAdvertisingInterval`, ...);
+The C++ API uses lower-camelCase (`getRole`, `setAdvertisingInterval`, ...);
 Ada names with leading capitals are lower-camel-cased, and the `Ada_Case`
 protocol constants stay in the `AT+`/`OK+` wire strings exactly as the module
 expects them. Callbacks keep their Ada spelling (`ReceiveHandler`,

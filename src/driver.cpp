@@ -87,6 +87,11 @@ bool Hm11Driver::readBoolAt(std::size_t offset) const {
   return buffer_.at(offset) == static_cast<std::uint8_t>('1');
 }
 
+// Ada decodes two switches (white list, battery monitor) as "anything but '0' is true".
+bool Hm11Driver::readBoolNonZeroAt(std::size_t offset) const {
+  return buffer_.at(offset) != static_cast<std::uint8_t>('0');
+}
+
 std::string Hm11Driver::bufferString(std::size_t offset, std::size_t length) const {
   return std::string(reinterpret_cast<const char*>(buffer_.data() + offset), length);
 }
@@ -282,7 +287,7 @@ void Hm11Driver::setWhiteListSwitch(bool value, UartStatus& status) {
 
 void Hm11Driver::getWhiteListSwitch(bool& result, UartStatus& status) {
   transmitAndCheck("AT+ALLO?", OkGet, std::string_view(OkGet).size() + 1, status);
-  if (status == UartStatus::Ok) result = readBoolAt(std::string_view(OkGet).size());
+  if (status == UartStatus::Ok) result = readBoolNonZeroAt(std::string_view(OkGet).size());
 }
 
 void Hm11Driver::setWhiteListMacAddresses(std::uint8_t index, const MACAddress& value,
@@ -311,7 +316,7 @@ void Hm11Driver::setBatteryMonitorSwitch(bool value, UartStatus& status) {
 
 void Hm11Driver::getBatteryMonitorSwitch(bool& result, UartStatus& status) {
   transmitAndCheck("AT+BATC?", OkGet, std::string_view(OkGet).size() + 1, status);
-  if (status == UartStatus::Ok) result = readBoolAt(std::string_view(OkGet).size());
+  if (status == UartStatus::Ok) result = readBoolNonZeroAt(std::string_view(OkGet).size());
 }
 
 void Hm11Driver::setBatteryInformation(unsigned percent, UartStatus& status) {

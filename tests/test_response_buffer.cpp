@@ -123,4 +123,17 @@ HMT_TEST(append_linear) {
   HMT_CHECK_EQ(out, std::string("HELLO"));
 }
 
+
+HMT_TEST(start_with_wrapped_rejects_tail_beyond_to) {
+  const std::size_t n = ResponseBuffer::kCapacity;
+  ResponseBuffer b;
+  std::memset(b.data(), 'X', n);
+  std::memcpy(b.data() + n - 3, "OK+", 3);
+  std::memcpy(b.data(), "DISCE", 5);
+  // Pattern "OK+DISCE" wraps the boundary; tail is 5 bytes but `to` only allows 3.
+  HMT_CHECK(!b.start_with("OK+DISCE", n - 3, 2));
+  // With a sufficient `to`, the same buffer must match.
+  HMT_CHECK(b.start_with("OK+DISCE", n - 3, 4));
+}
+
 HMT_MAIN()

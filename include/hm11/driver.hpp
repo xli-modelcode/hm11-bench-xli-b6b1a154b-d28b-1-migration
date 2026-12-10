@@ -286,6 +286,8 @@ class Hm11Driver {
                          UartStatus& status);
   // True when byte at `offset` in the buffer is '1'.
   bool readBoolAt(std::size_t offset) const;
+  // Ada decode for switches whose "true" is any byte other than '0'.
+  bool readBoolNonZeroAt(std::size_t offset) const;
   // Copy `length` bytes starting at `offset` of the buffer into a std::string.
   std::string bufferString(std::size_t offset, std::size_t length) const;
   // Bytes of a fixed-size char array view.
